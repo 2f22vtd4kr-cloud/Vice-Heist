@@ -429,35 +429,38 @@ function botsTick(r: Room, now: number) {
           task.done=true;bot.tasks++;botRoutes.delete(bot.id);botTaskAssignments.delete(bot.id);notice(r,`${bot.name} completed ${task.label}.`);finish(r);
         }
       }else{
+        // Moles initially blend with the crew rather than immediately tailing
+        // the human player. Once the opening grace has passed, they hunt nearby
+        // visible crew, strongly preferring NPCs so solo play does not look like
+        // a bot has hard-locked onto the one human-controlled character.
+        const huntUnlocked=now-r.roundStartedAt>=8_000;
         const crew=alive.filter(p=>p.role==='CREW').map(candidate=>{
           const distance=Math.hypot(candidate.x-bot.x,candidate.y-bot.y);
           const nearbyCrew=alive.filter(other=>other.id!==candidate.id&&other.role==='CREW'&&Math.hypot(other.x-candidate.x,other.y-candidate.y)<320).length;
           const visible=hasLineOfSight(bot,candidate);
           const previous=botHuntTargets.get(bot.id);
-          const repeatPenalty=previous?.targetId===candidate.id?-180:0;
-          const otherMoleFocus=[...botHuntTargets.entries()].some(([otherId,target])=>otherId!==bot.id&&target.targetId===candidate.id)?220:0;
-          // Human players get a modest attention bonus, not an exclusive target lock.
-          // A target already being hunted by another Mole is less attractive, spreading pressure.
-          const humanBonus=candidate.bot?0:-115;
-          const score=distance+nearbyCrew*210+(visible?0:360)+repeatPenalty+otherMoleFocus+humanBonus;
+          const repeatPenalty=previous?.targetId===candidate.id?-120:0;
+          const otherMoleFocus=[...botHuntTargets.entries()].some(([otherId,target])=>otherId!==bot.id&&target.targetId===candidate.id)?180:0;
+          const humanTargetPenalty=candidate.bot?0:900;
+          const score=distance+nearbyCrew*210+(visible?0:700)+repeatPenalty+otherMoleFocus+humanTargetPenalty;
           return {candidate,distance,visible,score};
-        }).sort((x,y)=>x.score-y.score);
+        }).filter(entry=>entry.distance<2_200&&(entry.visible||entry.distance<520)).sort((x,y)=>x.score-y.score);
         const previous=botHuntTargets.get(bot.id);
         const current=crew.find(entry=>entry.candidate.id===previous?.targetId);
-        const retain=!!current&&!!previous&&now-previous.selectedAt<5_500&&current.distance<1_500;
+        const retain=huntUnlocked&&!!current&&!!previous&&now-previous.selectedAt<5_500&&current.distance<2_400&&(current.visible||current.distance<520);
         let chosen=retain?current:undefined;
-        if(!chosen&&crew.length){
+        if(huntUnlocked&&!chosen&&crew.length){
           const pool=crew.slice(0,Math.min(3,crew.length));
           const alternatives=pool.filter(entry=>entry.candidate.id!==previous?.targetId);
           const choices=alternatives.length?alternatives:pool;
-          const weights=choices.map(entry=>entry.candidate.bot?1:1.35);
+          const weights=choices.map(entry=>entry.candidate.bot?2.8:1);
           const total=weights.reduce((sum,value)=>sum+value,0);
           let roll=random()*total,index=0;
           for(;index<weights.length-1&&roll>=weights[index];index++)roll-=weights[index];
           chosen=choices[index];
           if(chosen)botHuntTargets.set(bot.id,{targetId:chosen.candidate.id,selectedAt:now});
         }
-        if(chosen&&chosen.distance<2_200&&(chosen.visible||chosen.distance<1_000)){
+        if(chosen&&chosen.distance<2_400&&(chosen.visible||chosen.distance<520)){
           moveBotToward(bot,chosen.candidate,350,dtSeconds,'hunt:'+chosen.candidate.id,now);
         }else{
           botHuntTargets.delete(bot.id);
@@ -629,7 +632,7 @@ io.on('connection', socket => {
   });
   socket.on('report',(targetId:unknown)=>{if(!room||!player||room.phase!=='PLAYING'||!player.alive)return;const t=room.players.get(String(targetId));if(!t||t.alive||t.reported||Math.hypot(t.corpseX-player.x,t.corpseY-player.y)>180)return;t.reported=true;beginMeeting(room,`${player.name} reported a body.`);});
   socket.on('emergency',()=>{if(!room||!player||room.phase!=='PLAYING'||!player.alive)return;if(player.emergencyUsed||Date.now()<room.emergencyCooldownUntil){socket.emit('notice','Emergency protocol is unavailable right now.');return;}player.emergencyUsed=true;room.emergencyCooldownUntil=Date.now()+60_000;beginMeeting(room,`${player.name} called an emergency meeting.`);});
-  socket.on('vote',(targetId:unknown)=>{if(!room||!player||room.phase!=='MEETING'||!room.meeting||!player.alive)return;const target=String(targetId);if(target==='skip')room.meeting.votes[player.id]='skip';else{const candidate=room.players.get(target);if(candidate?.alive)room.meeting.votes[player.id]=target;}emit(room);});
+  socket.on('vote',(targetId:unknown)=>{if(!room||!player||room.phase!=='MEETING'||!room.meeting||!player.alive)return;const target=String(targetId);if(target==='cancel')delete room.meeting.votes[player.id];else if(target==='skip')room.meeting.votes[player.id]='skip';else{const candidate=room.players.get(target);if(candidate?.alive)room.meeting.votes[player.id]=target;}emit(room);});
   socket.on('chat',(message:unknown)=>{if(!room||!player||room.phase!=='MEETING'||typeof message!=='string')return;const clean=message.replace(/[<>\u0000-\u001f]/g,' ').trim().slice(0,180);if(!clean)return;io.to(room.code).emit('chat',{name:player.name,text:clean});void botReply(room,player,clean);});
   socket.on('leave',()=>{if(!room||!player)return;room.players.delete(player.id);if(room.players.size===0||![...room.players.values()].some(p=>!p.bot))rooms.delete(room.code);else{if(room.host===player.id)room.host=[...room.players.values()].find(p=>!p.bot&&p.connected)?.id||'';if(room.phase==='PLAYING')finish(room);emit(room);}player=undefined;room=undefined;});
   socket.on('disconnect',()=>{if(room&&player){player.connected=false;player.moveX=0;player.moveY=0;player.movementInputAt=0;player.lastMove=Date.now();player.socketId=undefined;if(room.host===player.id)room.host=[...room.players.values()].find(p=>!p.bot&&p.connected)?.id||room.host;const disconnectedPlayer=player,disconnectedRoom=room;setTimeout(()=>{if(!disconnectedPlayer.connected&&disconnectedRoom.players.get(disconnectedPlayer.id)===disconnectedPlayer){disconnectedRoom.players.delete(disconnectedPlayer.id);if(disconnectedRoom.players.size===0||![...disconnectedRoom.players.values()].some(p=>!p.bot))rooms.delete(disconnectedRoom.code);else{if(disconnectedRoom.phase==='PLAYING')finish(disconnectedRoom);emit(disconnectedRoom);}}},30_000);emit(room);}});

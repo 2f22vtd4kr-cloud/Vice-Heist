@@ -765,3 +765,43 @@ input,textarea{user-select:text;-webkit-user-select:text}
 .cctv-interference span{color:#f4b0b6;font-size:10px}
 .cctv-feed.signal-lost .cctv-interference{display:flex}
 .cctv-feed.signal-lost>img{filter:grayscale(1) brightness(.2) contrast(1.35)}
+
+
+/* Emergency meeting redesign: contain the supplied device art, never stretch it. */
+.meet{z-index:20;padding:max(10px,env(safe-area-inset-top)) 10px max(10px,env(safe-area-inset-bottom));background:rgba(5,7,13,.88);backdrop-filter:blur(9px)}
+.meetingbox.art-meeting{width:min(94vw,520px);max-height:min(90dvh,900px);overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:10px;padding:clamp(14px,3.5vw,22px);border:1px solid #ffffff35;border-radius:22px;background:radial-gradient(ellipse at 50% 0%,#34304a 0%,#1b1b29 42%,#10121b 100%);box-shadow:0 24px 80px #000c;isolation:isolate}
+.meeting-frame-art,.meeting-table-art,.meeting-slide-art{display:none!important}
+.meeting-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.meeting-heading .eyebrow{margin:0 0 7px;font-size:9px;letter-spacing:.18em}
+.meeting-heading h3{margin:0;color:#f5b36d;font-size:clamp(17px,4.5vw,23px);line-height:1.2;overflow-wrap:anywhere}
+.meeting-signal{flex:none;color:#74dfbd;font-size:9px;letter-spacing:.12em}
+.meeting-timer{margin:0;color:#f3c58e;font-size:11px;font-weight:900;letter-spacing:.12em}
+.meeting-instruction{margin:0;color:#c2c0cc;font-size:12px;line-height:1.4}
+.votelist{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.votelist .vote-card{min-width:0;min-height:84px;display:grid;grid-template-columns:42px minmax(0,1fr);grid-template-rows:auto auto;align-items:center;column-gap:10px;text-align:left;padding:10px;border:1px solid #ffffff27;border-radius:12px;background:linear-gradient(145deg,#343342,#242432);color:#fff;transition:border-color .14s,background .14s,transform .14s;touch-action:manipulation}
+.votelist .vote-card:disabled{opacity:.42}
+.votelist .vote-card.is-selected{border:2px solid #f5b36d;background:linear-gradient(145deg,#59432f,#302a31);box-shadow:0 0 0 2px #f5b36d35,0 0 22px #f5b36d30;transform:translateY(-1px)}
+.vote-avatar{grid-row:1 / span 2;position:relative;display:block;width:36px;height:48px;border-radius:15px 15px 11px 11px;background:var(--player-color,#58c99b);border:2px solid #11131c;box-shadow:inset -6px -4px 0 #0002;align-self:center}
+.vote-avatar:before{content:"";position:absolute;left:5px;right:4px;top:7px;height:15px;border-radius:12px 12px 8px 8px;background:linear-gradient(145deg,#d9f4f5,#6eacbf);border:2px solid #273340}
+.vote-avatar:after{content:"";position:absolute;left:4px;bottom:-5px;width:10px;height:7px;border-radius:0 0 4px 4px;background:var(--player-color);box-shadow:16px 0 0 var(--player-color)}
+.vote-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;font-weight:850}
+.vote-state{font-size:8px;letter-spacing:.13em;color:#b9b3c2}
+.vote-selection{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:9px 11px;border-radius:9px;background:#0c0e17;border:1px solid #ffffff20}
+.vote-selection span{color:#9d9bab;font-size:9px;letter-spacing:.14em}
+.vote-selection strong{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#f5c18b;font-size:12px}
+.vote-actions{display:grid;grid-template-columns:.8fr 1fr 1.3fr;gap:7px}
+.vote-actions button{min-height:44px;border-radius:9px;padding:8px 6px;font-size:10px;font-weight:900;letter-spacing:.06em;touch-action:manipulation}
+.vote-cancel{border:1px solid #ffffff25;background:#272632;color:#d4d0dc}
+.vote-skip{border:1px solid #d69b61;background:#34291f;color:#f3bd80}
+.vote-confirm{border:0;background:#f5b36d;color:#211713}
+.vote-confirm:disabled{opacity:.38}
+.meetingbox .chatlines{flex:none;max-height:92px;min-height:36px;margin:0;padding:8px 10px;font-size:11px}
+.meetingbox form{display:flex;gap:7px;flex:none}
+.meetingbox form input{min-width:0;height:44px;font-size:14px}
+.meetingbox form button{min-width:72px;border-radius:8px}
+@media(max-width:360px){.meetingbox.art-meeting{width:96vw;padding:12px;gap:8px}.votelist{gap:6px}.votelist .vote-card{min-height:74px;grid-template-columns:34px minmax(0,1fr);column-gap:7px;padding:7px}.vote-avatar{transform:scale(.88);transform-origin:left center}.vote-name{font-size:11px}.vote-actions button{font-size:9px;padding:6px 3px}}
+@media(orientation:landscape) and (max-height:520px){.meetingbox.art-meeting{max-height:94dvh;width:min(94vw,760px);gap:7px}.votelist{grid-template-columns:repeat(3,minmax(0,1fr))}.votelist .vote-card{min-height:62px}.vote-avatar{width:30px;height:40px}.meetingbox .chatlines{max-height:54px}}
+
+/* Keep the supplied meeting-device illustration at its natural aspect ratio as a quiet watermark. */
+.meetingbox.art-meeting:before{content:"";position:absolute;inset:12px;background:url('/assets/vice-heist/tablet_meeting_frame.png') center/contain no-repeat;opacity:.07;pointer-events:none;z-index:0}
+.meetingbox.art-meeting>*{position:relative;z-index:1}

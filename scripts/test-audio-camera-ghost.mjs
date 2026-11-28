@@ -5,7 +5,7 @@ const audio=readFileSync('client/src/audio.ts','utf8');
 const client=readFileSync('client/src/main.ts','utf8');
 const server=readFileSync('server/src/index.ts','utf8');
 
-assert.match(server,/const humanBonus=candidate\.bot\?0:-115/,'Mole target scoring must consider NPC Crew as valid targets');
+assert.match(server,/const humanTargetPenalty=candidate\.bot\?0:900/,'Mole target scoring must prefer NPC Crew while retaining human Crew as a valid target');
 assert.match(server,/const pool=crew\.slice\(0,Math\.min\(3,crew\.length\)\)/,'Mole target selection must consider multiple Crew candidates');
 assert.match(server,/otherMoleFocus/,'Mole NPCs should distribute pressure instead of dogpiling one Crew target');
 assert.doesNotMatch(server,/const humanTarget=crew\.find\(entry=>!entry\.candidate\.bot\)/,'Mole NPC must not use a human-only hunt target');
