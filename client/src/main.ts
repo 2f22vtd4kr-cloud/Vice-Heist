@@ -565,14 +565,14 @@ function renderMeeting(s: Snapshot) {
     <p class="meeting-instruction">Select a player, then confirm your vote. You can change it before the meeting ends.</p>
     <div class="votelist">${cards}</div>
     <div class="vote-selection" aria-live="polite"><span>YOUR SELECTION</span><strong id="vote-selection-name">${escapeHtml(selectedName)}</strong></div>
-    <div class="vote-actions"><button type="button" id="vote-cancel" class="vote-cancel">CLEAR</button><button type="button" id="vote-skip" class="vote-skip">SKIP VOTE</button><button type="button" id="vote-confirm" class="vote-confirm" ${selected?'':'disabled'}>CONFIRM VOTE</button></div>
+    <div class="vote-actions"><button type="button" id="vote-cancel" class="vote-cancel">CANCEL</button><button type="button" id="vote-skip" class="vote-skip">SKIP VOTE</button><button type="button" id="vote-confirm" class="vote-confirm" ${selected?'':'disabled'}>CONFIRM VOTE</button></div>
     <div id="chatlines" class="chatlines">${chatLines.slice(-6).map(escapeHtml).join('<br>')}</div>
     <form id="chatform"><input id="chatinput" maxlength="180" placeholder="Message the crew" aria-label="Message the crew"><button>SEND</button></form>
   </section>`;
   let pending=selected;
   const refresh=()=>{m.querySelectorAll<HTMLButtonElement>('[data-candidate]').forEach(button=>{const active=button.dataset.candidate===pending;button.classList.toggle('is-selected',active);button.setAttribute('aria-pressed',String(active));});const name=m.querySelector<HTMLElement>('#vote-selection-name');if(name)name.textContent=s.players.find(p=>p.id===pending)?.name||'No vote selected';const confirm=m.querySelector<HTMLButtonElement>('#vote-confirm');if(confirm)confirm.disabled=!pending;};
   m.querySelectorAll<HTMLButtonElement>('[data-candidate]').forEach(button=>button.addEventListener('click',()=>{pending=button.dataset.candidate||'';refresh();tone(450);}));
-  m.querySelector('#vote-cancel')?.addEventListener('click',()=>{pending='';refresh();});
+  m.querySelector('#vote-cancel')?.addEventListener('click',()=>{socket.emit('vote','cancel');pending='';refresh();tone(300);});
   m.querySelector('#vote-skip')?.addEventListener('click',()=>{socket.emit('vote','skip');pending='skip';const name=m.querySelector<HTMLElement>('#vote-selection-name');if(name)name.textContent='Skip vote';m.querySelectorAll('[data-candidate]').forEach(b=>{b.classList.remove('is-selected');b.setAttribute('aria-pressed','false');});const confirm=m.querySelector<HTMLButtonElement>('#vote-confirm');if(confirm)confirm.disabled=true;tone(380);});
   m.querySelector('#vote-confirm')?.addEventListener('click',()=>{if(!pending||pending==='skip')return;socket.emit('vote',pending);tone(620);});
   m.querySelector('#chatform')?.addEventListener('submit',e=>{e.preventDefault();const input=m.querySelector<HTMLInputElement>('#chatinput');if(input?.value.trim()){socket.emit('chat',input.value.trim());input.value='';}});
