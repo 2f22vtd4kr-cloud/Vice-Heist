@@ -801,3 +801,7 @@ input,textarea{user-select:text;-webkit-user-select:text}
 .meetingbox form button{min-width:72px;border-radius:8px}
 @media(max-width:360px){.meetingbox.art-meeting{width:96vw;padding:12px;gap:8px}.votelist{gap:6px}.votelist .vote-card{min-height:74px;grid-template-columns:34px minmax(0,1fr);column-gap:7px;padding:7px}.vote-avatar{transform:scale(.88);transform-origin:left center}.vote-name{font-size:11px}.vote-actions button{font-size:9px;padding:6px 3px}}
 @media(orientation:landscape) and (max-height:520px){.meetingbox.art-meeting{max-height:94dvh;width:min(94vw,760px);gap:7px}.votelist{grid-template-columns:repeat(3,minmax(0,1fr))}.votelist .vote-card{min-height:62px}.vote-avatar{width:30px;height:40px}.meetingbox .chatlines{max-height:54px}}
+
+/* Keep the supplied meeting-device illustration at its natural aspect ratio as a quiet watermark. */
+.meetingbox.art-meeting:before{content:"";position:absolute;inset:12px;background:url('/assets/vice-heist/tablet_meeting_frame.png') center/contain no-repeat;opacity:.07;pointer-events:none;z-index:0}
+.meetingbox.art-meeting>*{position:relative;z-index:1}
