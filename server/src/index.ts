@@ -272,7 +272,11 @@ function steerBotToward(bot:Player,target:{x:number;y:number},step:number):boole
   if(!best)return false;
   bot.x=best.x;bot.y=best.y;return true;
 }
-function moveBotToward(bot:Player,target:{x:number;y:number},speed:number,dtSeconds:number,key:string,now:number){
+function moveBotToward(bot:Player,target:{x:number;y:number},speed:number,dtSeconds:number,key:string,now:number,arrivalRadius=32){
+  // Stop inside an interaction radius instead of steering onto an exact point.
+  // This prevents A* waypoint correction from vibrating NPCs around terminals,
+  // corpses and moving attack targets once they are already close enough.
+  if(Math.hypot(target.x-bot.x,target.y-bot.y)<=arrivalRadius){botRoutes.delete(bot.id);return;}
   const step=speed*dtSeconds;
   let route=botRoutes.get(bot.id);
   const changed=!route||route.key!==key||Math.hypot(route.goalX-target.x,route.goalY-target.y)>192;
@@ -375,11 +379,11 @@ function botsTick(r: Room, now: number) {
     // interact with tasks, report bodies, or eliminate living players.
     for(const ghost of [...r.players.values()].filter(p=>p.bot&&!p.alive)){
       let target=ghostWanderTargets.get(ghost.id);
-      if(!target||Math.hypot(target.x-ghost.x,target.y-ghost.y)<70||now-target.selectedAt>9_000){
+      if(!target||Math.hypot(target.x-ghost.x,target.y-ghost.y)<80||now-target.selectedAt>9_000){
         const waypoint=TASKS[Math.floor(random()*TASKS.length)];
         target={x:waypoint.x,y:waypoint.y,selectedAt:now};ghostWanderTargets.set(ghost.id,target);
       }
-      moveBotToward(ghost,target,208,dtSeconds,'ghost-wander',now);
+      moveBotToward(ghost,target,208,dtSeconds,'ghost-wander',now,72);
     }
     for(const bot of alive.filter(p=>p.bot)){
       if(bot.role==='CREW'){
@@ -392,7 +396,7 @@ function botsTick(r: Room, now: number) {
           .sort((a,b)=>a.distance-b.distance)[0]?.player;
         if(body){
           const target={x:body.corpseX,y:body.corpseY};
-          moveBotToward(bot,target,288,dtSeconds,'body-report:'+body.id,now);
+          moveBotToward(bot,target,288,dtSeconds,'body-report:'+body.id,now,96);
           if(Math.hypot(target.x-bot.x,target.y-bot.y)<155&&hasLineOfSight(bot,target)){
             body.reported=true;botRoutes.delete(bot.id);botTaskAssignments.delete(bot.id);
             beginMeeting(r,bot.name+' found '+body.name+"'s body.");
@@ -423,7 +427,7 @@ function botsTick(r: Room, now: number) {
           task=r.tasks.filter(t=>!t.done&&!claimed.has(t.id)).sort((x,y)=>Math.hypot(x.x-bot.x,x.y-bot.y)-Math.hypot(y.x-bot.x,y.y-bot.y))[0]||closestTask(r,bot);
           if(task)botTaskAssignments.set(bot.id,task.id);
         }
-        if(task)moveBotToward(bot,task,272,dtSeconds,`task:${task.id}`,now);
+        if(task)moveBotToward(bot,task,272,dtSeconds,`task:${task.id}`,now,88);
         const underLights=!!r.sabotage&&r.sabotage.kind==='lights'&&r.sabotage.endsAt>now;
         if(task&&Math.hypot(task.x-bot.x,task.y-bot.y)<112&&random()<(1-Math.pow(1-(underLights ? 0.08 : 0.16),dtSeconds/0.25))){
           task.done=true;bot.tasks++;botRoutes.delete(bot.id);botTaskAssignments.delete(bot.id);notice(r,`${bot.name} completed ${task.label}.`);finish(r);
@@ -461,11 +465,11 @@ function botsTick(r: Room, now: number) {
           if(chosen)botHuntTargets.set(bot.id,{targetId:chosen.candidate.id,selectedAt:now});
         }
         if(chosen&&chosen.distance<2_400&&(chosen.visible||chosen.distance<520)){
-          moveBotToward(bot,chosen.candidate,350,dtSeconds,'hunt:'+chosen.candidate.id,now);
+          moveBotToward(bot,chosen.candidate,350,dtSeconds,'hunt:'+chosen.candidate.id,now,96);
         }else{
           botHuntTargets.delete(bot.id);
           const patrol=TASKS[(Math.floor(now/12_000)+bot.name.length*3)%TASKS.length];
-          moveBotToward(bot,patrol,218,dtSeconds,'patrol:'+patrol.id,now);
+          moveBotToward(bot,patrol,218,dtSeconds,'patrol:'+patrol.id,now,40);
         }
         if((!r.sabotage||r.sabotage.endsAt<=now)&&random()<(1-Math.pow(1-.008,dtSeconds/0.25))){r.sabotage={kind:'lights',endsAt:now+15_000};notice(r,`${bot.name} triggered a lights outage.`);}
         const victim=crew.map(entry=>entry.candidate)

@@ -60,6 +60,16 @@ let menuPreloadPromise: Promise<void> | null = null;
 const haptic = () => { try { tg?.HapticFeedback?.impactOccurred('light'); } catch { /* optional Telegram feature */ } };
 const CREATURE_COLOR_COLUMNS: Record<string, number> = { '#58c99b':0, '#6dd4d0':0, '#f45b5b':1, '#54b7f2':2, '#a98af5':3, '#f0bd4b':4, '#e78b4e':4, '#b6cf5b':4, '#e4e7ec':5, '#f18dc3':6 };
 function creatureColumn(color: string): number { return CREATURE_COLOR_COLUMNS[color.toLowerCase()] ?? 5; }
+const PLAYER_COLOR_HUES: Record<string, number> = {
+  '#58c99b':155,'#6dd4d0':175,'#f45b5b':0,'#54b7f2':202,'#a98af5':255,
+  '#f0bd4b':43,'#e78b4e':22,'#b6cf5b':72,'#e4e7ec':0,'#f18dc3':330,
+};
+function playerSpriteFilter(color:string):string {
+  const key=color.toLowerCase();
+  if(key==='#e4e7ec')return 'grayscale(1) brightness(1.12) contrast(1.08)';
+  const hue=PLAYER_COLOR_HUES[key]??155;
+  return `hue-rotate(${hue-155}deg) saturate(1.35) brightness(1.06) contrast(1.04)`;
+}
 const escapeHtml = (value: unknown) => String(value ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]!));
 function show(html: string) { overlay.innerHTML = html; }
 const artUrl = (id: string) => `/assets/vice-heist/${id}.png`;
@@ -556,25 +566,40 @@ function showEliminationCutscene(){
 }
 function renderMeeting(s: Snapshot) {
   const m=document.querySelector<HTMLDivElement>('#meet');if(!m||!s.meeting)return;currentMeetingEnds=s.meeting.endsAt;
+  const local=s.players.find(p=>p.id===myId),canVote=!!local?.alive;
   const selected=s.meeting.votes[myId]||'';
-  const cards=s.players.map(p=>`<button type="button" data-candidate="${escapeHtml(p.id)}" class="vote-card ${selected===p.id?'is-selected':''}" style="--player-color:${escapeHtml(p.color)}" ${p.alive?'':'disabled'} aria-pressed="${selected===p.id?'true':'false'}"><span class="vote-avatar" aria-hidden="true"><i></i></span><span class="vote-name">${escapeHtml(p.name)}</span><span class="vote-state">${p.alive?'CREW FILE':'ELIMINATED'}</span></button>`).join('');
-  const selectedName=s.players.find(p=>p.id===selected)?.name||'No vote selected';
+  const cards=s.players.map(p=>`<button type="button" data-candidate="${escapeHtml(p.id)}" class="vote-card ${selected===p.id?'is-selected':''}" style="--player-color:${escapeHtml(p.color)};--sprite-filter:${playerSpriteFilter(p.color)}" ${!canVote||!p.alive?'disabled':''} aria-pressed="${selected===p.id?'true':'false'}">
+    <img class="vote-card-art" src="${artUrl(p.alive?'vote_card_alive':'vote_card_dead')}" alt="" aria-hidden="true">
+    <span class="vote-avatar"><img src="${artUrl('walk_down_1')}" alt="" aria-hidden="true"></span>
+    <span class="vote-name">${escapeHtml(p.name)}</span><span class="vote-state">${p.alive?'CREW FILE':'ELIMINATED'}</span>
+  </button>`).join('');
+  const selectedName=selected==='skip'?'Skip vote':s.players.find(p=>p.id===selected)?.name||'No vote selected';
   m.innerHTML=`<section class="meetingbox art-meeting" role="dialog" aria-modal="true" aria-label="Emergency meeting and vote">
     <header class="meeting-heading"><div><p class="eyebrow">OCEAN DRIVE ESTATE · EMERGENCY PROTOCOL</p><h3>${escapeHtml(s.meeting.reason)}</h3></div><span class="meeting-signal" aria-hidden="true">● LIVE</span></header>
-    <p id="meeting-timer" class="meeting-timer">DISCUSS & VOTE · ${Math.max(0,Math.ceil((s.meeting.endsAt-Date.now())/1000))}s</p>
-    <p class="meeting-instruction">Select a player, then confirm your vote. You can change it before the meeting ends.</p>
+    <p id="meeting-timer" class="meeting-timer">DISCUSS &amp; VOTE · ${Math.max(0,Math.ceil((s.meeting.endsAt-Date.now())/1000))}s</p>
+    <p class="meeting-instruction">${canVote?'Select a player, then confirm your vote. You can change it before the meeting ends.':'You have been eliminated. You can observe and chat, but cannot vote.'}</p>
     <div class="votelist">${cards}</div>
     <div class="vote-selection" aria-live="polite"><span>YOUR SELECTION</span><strong id="vote-selection-name">${escapeHtml(selectedName)}</strong></div>
-    <div class="vote-actions"><button type="button" id="vote-cancel" class="vote-cancel">CANCEL</button><button type="button" id="vote-skip" class="vote-skip">SKIP VOTE</button><button type="button" id="vote-confirm" class="vote-confirm" ${selected?'':'disabled'}>CONFIRM VOTE</button></div>
+    <div class="vote-actions">
+      <button type="button" id="vote-cancel" class="vote-cancel" ${canVote?'':'disabled'}><img class="vote-action-art" src="${artUrl('vote_cancel_button')}" alt=""><span>CANCEL</span></button>
+      <button type="button" id="vote-skip" class="vote-skip" ${canVote?'':'disabled'}><img class="vote-action-art" src="${artUrl('vote_skip_button')}" alt=""><span>SKIP VOTE</span></button>
+      <button type="button" id="vote-confirm" class="vote-confirm" ${canVote&&selected&&selected!=='skip'?'':'disabled'}><img class="vote-action-art" src="${artUrl('vote_confirm_button')}" alt=""><span>CONFIRM</span></button>
+    </div>
     <div id="chatlines" class="chatlines">${chatLines.slice(-6).map(escapeHtml).join('<br>')}</div>
     <form id="chatform"><input id="chatinput" maxlength="180" placeholder="Message the crew" aria-label="Message the crew"><button>SEND</button></form>
   </section>`;
   let pending=selected;
-  const refresh=()=>{m.querySelectorAll<HTMLButtonElement>('[data-candidate]').forEach(button=>{const active=button.dataset.candidate===pending;button.classList.toggle('is-selected',active);button.setAttribute('aria-pressed',String(active));});const name=m.querySelector<HTMLElement>('#vote-selection-name');if(name)name.textContent=s.players.find(p=>p.id===pending)?.name||'No vote selected';const confirm=m.querySelector<HTMLButtonElement>('#vote-confirm');if(confirm)confirm.disabled=!pending;};
-  m.querySelectorAll<HTMLButtonElement>('[data-candidate]').forEach(button=>button.addEventListener('click',()=>{pending=button.dataset.candidate||'';refresh();tone(450);}));
-  m.querySelector('#vote-cancel')?.addEventListener('click',()=>{socket.emit('vote','cancel');pending='';refresh();tone(300);});
-  m.querySelector('#vote-skip')?.addEventListener('click',()=>{socket.emit('vote','skip');pending='skip';const name=m.querySelector<HTMLElement>('#vote-selection-name');if(name)name.textContent='Skip vote';m.querySelectorAll('[data-candidate]').forEach(b=>{b.classList.remove('is-selected');b.setAttribute('aria-pressed','false');});const confirm=m.querySelector<HTMLButtonElement>('#vote-confirm');if(confirm)confirm.disabled=true;tone(380);});
-  m.querySelector('#vote-confirm')?.addEventListener('click',()=>{if(!pending||pending==='skip')return;socket.emit('vote',pending);tone(620);});
+  const refresh=()=>{
+    m.querySelectorAll<HTMLButtonElement>('[data-candidate]').forEach(button=>{const active=button.dataset.candidate===pending;button.classList.toggle('is-selected',active);button.setAttribute('aria-pressed',String(active));});
+    const name=m.querySelector<HTMLElement>('#vote-selection-name');if(name)name.textContent=pending==='skip'?'Skip vote':s.players.find(p=>p.id===pending)?.name||'No vote selected';
+    const confirm=m.querySelector<HTMLButtonElement>('#vote-confirm');if(confirm)confirm.disabled=!canVote||!pending||pending==='skip';
+  };
+  if(canVote){
+    m.querySelectorAll<HTMLButtonElement>('[data-candidate]').forEach(button=>button.addEventListener('click',()=>{pending=button.dataset.candidate||'';refresh();tone(450);}));
+    m.querySelector('#vote-cancel')?.addEventListener('click',()=>{socket.emit('vote','cancel');pending='';refresh();tone(300);});
+    m.querySelector('#vote-skip')?.addEventListener('click',()=>{socket.emit('vote','skip');pending='skip';refresh();tone(380);});
+    m.querySelector('#vote-confirm')?.addEventListener('click',()=>{if(!canVote||!pending||pending==='skip')return;socket.emit('vote',pending);tone(620);});
+  }
   m.querySelector('#chatform')?.addEventListener('submit',e=>{e.preventDefault();const input=m.querySelector<HTMLInputElement>('#chatinput');if(input?.value.trim()){socket.emit('chat',input.value.trim());input.value='';}});
 }
 function updateHud(s: Snapshot | null) {
@@ -652,6 +677,7 @@ function renderState(s: Snapshot) {
 
 class Estate extends Phaser.Scene {
   private actors = new Map<string, Phaser.GameObjects.Sprite>();
+  private groundShadows = new Map<string, Phaser.GameObjects.Ellipse>();
   private lastKillAt = 0;
   private nameLabels = new Map<string, Phaser.GameObjects.Text>();
   private remoteSamples = new Map<string,{x:number;y:number;time:number}[]>();
@@ -889,6 +915,14 @@ class Estate extends Phaser.Scene {
     if(s.lastKill&&s.lastKill.at>this.lastKillAt){this.lastKillAt=s.lastKill.at;this.playWeaponAttack(s.lastKill.killerId,s.lastKill.weapon||'crowbar');}
     for(const [id,a] of this.actors){const label=this.nameLabels.get(id);if(label){label.setText(s.players.find(p=>p.id===id)?.name||'');label.setPosition(a.x,a.y-48);}}
     for(const [id,a] of this.actors)if(!s.players.some(p=>p.id===id)){a.destroy();this.actors.delete(id);this.nameLabels.get(id)?.destroy();this.nameLabels.delete(id);this.remoteSamples.delete(id);}
+    for(const p of s.players){
+      const actor=this.actors.get(p.id);if(!actor)continue;
+      let shadow=this.groundShadows.get(p.id);
+      if(!shadow){shadow=this.add.ellipse(actor.x,actor.y+5,40,10,0x05060a,.38).setDepth(8.5);this.groundShadows.set(p.id,shadow);}
+      shadow.setPosition(actor.x,actor.y+5).setVisible(p.alive).setAlpha(p.alive ? 0.38 : 0.12);
+    }
+    for(const [id,shadow] of this.groundShadows)if(!s.players.some(p=>p.id===id)){shadow.destroy();this.groundShadows.delete(id);}
+
     this.deathAnimating.clear();
   }
   drawCctvActors(ctx:CanvasRenderingContext2D,sector:number,centerX:number,centerY:number,viewWidth:number,viewHeight:number,width:number,height:number){
@@ -981,11 +1015,11 @@ class Estate extends Phaser.Scene {
     if(!latest||latest.phase!=='PLAYING'||this.keys?.C?.isDown)return;
     const mePlayer=latest.players.find(p=>p.id===myId);if(!mePlayer)return;
     const actor=this.actors.get(myId),originX=actor?.x??mePlayer.x,originY=actor?.y??mePlayer.y;
-    const radius=!mePlayer.alive?430:latest.selfRole==='MOLE'?900:(latest.sabotage&&latest.sabotage.endsAt>Date.now()?310:690);
+    const radius=!mePlayer.alive?520:latest.selfRole==='MOLE'?1250:(latest.sabotage&&latest.sabotage.endsAt>Date.now()?430:980);
     const camera=this.cameras.main;
     // Project with the exact transform Phaser used to render this frame.
     const cameraMatrix=(camera as unknown as {matrix:{transformPoint(x:number,y:number,point:Phaser.Math.Vector2):Phaser.Math.Vector2}}).matrix;
-    ctx.save();ctx.globalCompositeOperation='source-over';ctx.fillStyle='rgba(5,7,13,.72)';ctx.fillRect(0,0,width,height);
+    ctx.save();ctx.globalCompositeOperation='source-over';ctx.fillStyle='rgba(5,7,13,.56)';ctx.fillRect(0,0,width,height);
     ctx.globalCompositeOperation='destination-out';ctx.beginPath();
     const rayCount=512,rayStep=3;
     for(let i=0;i<rayCount;i++){
@@ -995,9 +1029,12 @@ class Estate extends Phaser.Scene {
         if(this.solid(originX+dx*distance,originY+dy*distance)){blockedAt=distance;clear=distance-rayStep;break;}
       }
       if(blockedAt<radius){let low=clear,high=blockedAt;for(let refine=0;refine<5;refine++){const mid=(low+high)*.5;if(this.solid(originX+dx*mid,originY+dy*mid))high=mid;else low=mid;}clear=low;}
+      // Camera.matrix applies zoom/rotation/viewport placement to camera-local
+      // coordinates. Collision rays remain in world space; subtract scroll only
+      // at the projection boundary so the visibility polygon lands on the canvas.
       const projected=cameraMatrix.transformPoint(
-        originX+dx*clear,
-        originY+dy*clear,
+        originX+dx*clear-camera.scrollX,
+        originY+dy*clear-camera.scrollY,
         this.visionPoint,
       );
       const rayX=projected.x,rayY=projected.y;
@@ -1071,14 +1108,14 @@ class Estate extends Phaser.Scene {
       me.x+=(serverMe.x-me.x)*correction;me.y+=(serverMe.y-me.y)*correction;
       if(actor){actor.setPosition(me.x,me.y);if(local.alive){if(actor.anims.isPlaying)actor.stop();actor.setTexture('walk_down_1');}}
     }
-    for(const [id,actor] of this.actors)this.nameLabels.get(id)?.setPosition(actor.x,actor.y-48);
+    for(const [id,actor] of this.actors){this.nameLabels.get(id)?.setPosition(actor.x,actor.y-48);this.groundShadows.get(id)?.setPosition(actor.x,actor.y+5);}
     this.taskDots.clear();const openTasks=new Set<string>();for(const t of latest.tasks)if(!t.done){openTasks.add(t.id);let glow=this.taskGlows.get(t.id);if(!glow){glow=this.add.image(t.x,t.y,'task_console_glow').setScale(.2).setAlpha(.5).setDepth(3);this.taskGlows.set(t.id,glow);}else glow.setPosition(t.x,t.y);}
     for(const [id,glow] of this.taskGlows)if(!openTasks.has(id)){glow.destroy();this.taskGlows.delete(id);}
     const unreported=new Set<string>();for(const p of latest.players)if(!p.alive&&!p.reported){unreported.add(p.id);let corpse=this.corpseArt.get(p.id);if(!corpse){corpse=this.add.image(p.corpseX,p.corpseY,'corpse_chalk_outline').setScale(.19).setAlpha(.9).setDepth(9);this.corpseArt.set(p.id,corpse);}else corpse.setPosition(p.corpseX,p.corpseY).setDepth(9);}
     for(const [id,corpse] of this.corpseArt)if(!unreported.has(id)){corpse.destroy();this.corpseArt.delete(id);}
     this.debugGraphics.clear();if(k.C.isDown){const v=this.cameras.main.worldView;this.debugGraphics.fillStyle(0xffffff,.35);for(let yy=Math.floor(v.y/16)*16;yy<v.y+v.height;yy+=16)for(let xx=Math.floor(v.x/16)*16;xx<v.x+v.width;xx+=16)if(this.solid(xx+8,yy+8))this.debugGraphics.fillRect(xx,yy,16,16);}
   }
-  shutdown(){this.stopMovement();this.nameLabels.forEach(label=>label.destroy());this.nameLabels.clear();this.game.events.off(Phaser.Core.Events.POST_RENDER,this.visionPostRender);this.visionCanvas?.remove();this.visionCanvas=undefined;this.visionContext=undefined;for(const [index,tile] of this.mapTiles){tile.destroy();this.textures.remove(`map${index+1}`);}this.mapTiles.clear();sceneRef=undefined;}
+  shutdown(){this.stopMovement();this.groundShadows.forEach(shadow=>shadow.destroy());this.groundShadows.clear();this.nameLabels.forEach(label=>label.destroy());this.nameLabels.clear();this.game.events.off(Phaser.Core.Events.POST_RENDER,this.visionPostRender);this.visionCanvas?.remove();this.visionCanvas=undefined;this.visionContext=undefined;for(const [index,tile] of this.mapTiles){tile.destroy();this.textures.remove(`map${index+1}`);}this.mapTiles.clear();sceneRef=undefined;}
 }
 
 socket.on('connect',()=>{if(roomCode&&resumeKey)resumeSession();});

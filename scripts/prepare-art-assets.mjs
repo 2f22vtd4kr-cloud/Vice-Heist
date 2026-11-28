@@ -59,5 +59,16 @@ for (const [sheetKey, sheet] of Object.entries(atlas.sheets)) {
     count++;
   }
 }
+// The supplied voting-controls frame is a vertical stack of three matching
+// controls. Split it into independent image assets so each control gets its
+// own real artwork instead of reusing the entire composite inside one button.
+const combinedVoteButtons = PNG.sync.read(fs.readFileSync(path.join(output, 'btn_vote_confirm_skip.png')));
+const voteButtonIds = ['vote_confirm_button', 'vote_cancel_button', 'vote_skip_button'];
+for (let index = 0; index < voteButtonIds.length; index++) {
+  const top = Math.floor(index * combinedVoteButtons.height / voteButtonIds.length);
+  const bottom = Math.floor((index + 1) * combinedVoteButtons.height / voteButtonIds.length);
+  const frame = cropFrame(combinedVoteButtons, { x: 0, y: top, w: combinedVoteButtons.width, h: bottom - top }, 0);
+  fs.writeFileSync(path.join(output, voteButtonIds[index] + '.png'), PNG.sync.write(frame));
+}
 fs.writeFileSync(path.join(output, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
 console.log('Prepared ' + count + ' transparent/runtime art frames from all six supplied sheets.');
