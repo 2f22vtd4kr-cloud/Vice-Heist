@@ -69,7 +69,6 @@ for (let index = 0; index < voteButtonIds.length; index++) {
   const bottom = Math.floor((index + 1) * combinedVoteButtons.height / voteButtonIds.length);
   const frame = cropFrame(combinedVoteButtons, { x: 0, y: top, w: combinedVoteButtons.width, h: bottom - top }, 0);
   fs.writeFileSync(path.join(output, voteButtonIds[index] + '.png'), PNG.sync.write(frame));
-  manifest.assets[voteButtonIds[index]] = { file: voteButtonIds[index] + '.png', sheet: 'sheet5_menu_lobby_voting', width: frame.width, height: frame.height };
 }
 fs.writeFileSync(path.join(output, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
 console.log('Prepared ' + count + ' transparent/runtime art frames from all six supplied sheets.');
