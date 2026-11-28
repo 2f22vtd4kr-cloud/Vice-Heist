@@ -441,7 +441,8 @@ function botsTick(r: Room, now: number) {
           const previous=botHuntTargets.get(bot.id);
           const repeatPenalty=previous?.targetId===candidate.id?-90:0;
           const otherMoleFocus=[...botHuntTargets.entries()].some(([otherId,target])=>otherId!==bot.id&&target.targetId===candidate.id)?180:0;
-          const score=distance+nearbyCrew*210+(visible?0:900)+repeatPenalty+otherMoleFocus;
+          const humanTargetPenalty=candidate.bot?0:260;
+          const score=distance+nearbyCrew*210+(visible?0:900)+repeatPenalty+otherMoleFocus+humanTargetPenalty;
           return {candidate,distance,visible,score};
         }).filter(entry=>entry.distance<760&&entry.visible).sort((x,y)=>x.score-y.score);
         const previous=botHuntTargets.get(bot.id);
@@ -631,7 +632,7 @@ io.on('connection', socket => {
   });
   socket.on('report',(targetId:unknown)=>{if(!room||!player||room.phase!=='PLAYING'||!player.alive)return;const t=room.players.get(String(targetId));if(!t||t.alive||t.reported||Math.hypot(t.corpseX-player.x,t.corpseY-player.y)>180)return;t.reported=true;beginMeeting(room,`${player.name} reported a body.`);});
   socket.on('emergency',()=>{if(!room||!player||room.phase!=='PLAYING'||!player.alive)return;if(player.emergencyUsed||Date.now()<room.emergencyCooldownUntil){socket.emit('notice','Emergency protocol is unavailable right now.');return;}player.emergencyUsed=true;room.emergencyCooldownUntil=Date.now()+60_000;beginMeeting(room,`${player.name} called an emergency meeting.`);});
-  socket.on('vote',(targetId:unknown)=>{if(!room||!player||room.phase!=='MEETING'||!room.meeting||!player.alive)return;const target=String(targetId);if(target==='skip')room.meeting.votes[player.id]='skip';else{const candidate=room.players.get(target);if(candidate?.alive)room.meeting.votes[player.id]=target;}emit(room);});
+  socket.on('vote',(targetId:unknown)=>{if(!room||!player||room.phase!=='MEETING'||!room.meeting||!player.alive)return;const target=String(targetId);if(target==='cancel')delete room.meeting.votes[player.id];else if(target==='skip')room.meeting.votes[player.id]='skip';else{const candidate=room.players.get(target);if(candidate?.alive)room.meeting.votes[player.id]=target;}emit(room);});
   socket.on('chat',(message:unknown)=>{if(!room||!player||room.phase!=='MEETING'||typeof message!=='string')return;const clean=message.replace(/[<>\u0000-\u001f]/g,' ').trim().slice(0,180);if(!clean)return;io.to(room.code).emit('chat',{name:player.name,text:clean});void botReply(room,player,clean);});
   socket.on('leave',()=>{if(!room||!player)return;room.players.delete(player.id);if(room.players.size===0||![...room.players.values()].some(p=>!p.bot))rooms.delete(room.code);else{if(room.host===player.id)room.host=[...room.players.values()].find(p=>!p.bot&&p.connected)?.id||'';if(room.phase==='PLAYING')finish(room);emit(room);}player=undefined;room=undefined;});
   socket.on('disconnect',()=>{if(room&&player){player.connected=false;player.moveX=0;player.moveY=0;player.movementInputAt=0;player.lastMove=Date.now();player.socketId=undefined;if(room.host===player.id)room.host=[...room.players.values()].find(p=>!p.bot&&p.connected)?.id||room.host;const disconnectedPlayer=player,disconnectedRoom=room;setTimeout(()=>{if(!disconnectedPlayer.connected&&disconnectedRoom.players.get(disconnectedPlayer.id)===disconnectedPlayer){disconnectedRoom.players.delete(disconnectedPlayer.id);if(disconnectedRoom.players.size===0||![...disconnectedRoom.players.values()].some(p=>!p.bot))rooms.delete(disconnectedRoom.code);else{if(disconnectedRoom.phase==='PLAYING')finish(disconnectedRoom);emit(disconnectedRoom);}}},30_000);emit(room);}});
