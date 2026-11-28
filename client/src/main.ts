@@ -919,7 +919,7 @@ class Estate extends Phaser.Scene {
       const actor=this.actors.get(p.id);if(!actor)continue;
       let shadow=this.groundShadows.get(p.id);
       if(!shadow){shadow=this.add.ellipse(actor.x,actor.y+5,40,10,0x05060a,.38).setDepth(8.5);this.groundShadows.set(p.id,shadow);}
-      shadow.setPosition(actor.x,actor.y+5).setVisible(p.alive).setAlpha(p.alive?.38:.12);
+      shadow.setPosition(actor.x,actor.y+5).setVisible(p.alive).setAlpha(p.alive ? 0.38 : 0.12);
     }
     for(const [id,shadow] of this.groundShadows)if(!s.players.some(p=>p.id===id)){shadow.destroy();this.groundShadows.delete(id);}
 
