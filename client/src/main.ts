@@ -556,9 +556,25 @@ function showEliminationCutscene(){
 }
 function renderMeeting(s: Snapshot) {
   const m=document.querySelector<HTMLDivElement>('#meet');if(!m||!s.meeting)return;currentMeetingEnds=s.meeting.endsAt;
-  const votes=s.players.map(p=>`<button data-vote="${escapeHtml(p.id)}" class="vote-card" ${p.alive?'':'disabled'}><img src="${artUrl(p.alive?'vote_card_alive':'vote_card_dead')}" alt=""><span>${escapeHtml(p.name)}${p.alive?'':' · OUT'}</span></button>`).join('');
-  m.innerHTML=`<div class="meetingbox art-meeting"><img class="meeting-frame-art" src="${artUrl('tablet_meeting_frame')}" alt=""><img class="meeting-table-art" src="${artUrl('meeting_table_prop')}" alt=""><img class="meeting-slide-art" src="${artUrl('slide_report_meeting')}" alt=""><p class="eyebrow">EMERGENCY PROTOCOL</p><h3>${escapeHtml(s.meeting.reason)}</h3><p id="meeting-timer">Discuss and vote · ${Math.max(0,Math.ceil((s.meeting.endsAt-Date.now())/1000))}s</p><div class="votelist">${votes}<button data-vote="skip" class="vote-skip"><img src="${artUrl('btn_vote_confirm_skip')}" alt=""><span>SKIP</span></button></div><div id="chatlines" class="chatlines">${chatLines.slice(-6).map(escapeHtml).join('<br>')}</div><form id="chatform"><input id="chatinput" maxlength="180" placeholder="Message the crew"><button>SEND</button></form></div>`;
-  m.querySelectorAll('[data-vote]').forEach(b=>b.addEventListener('click',()=>{socket.emit('vote',(b as HTMLElement).dataset.vote);tone(450);}));
+  const selected=s.meeting.votes[myId]||'';
+  const cards=s.players.map(p=>`<button type="button" data-candidate="${escapeHtml(p.id)}" class="vote-card ${selected===p.id?'is-selected':''}" style="--player-color:${escapeHtml(p.color)}" ${p.alive?'':'disabled'} aria-pressed="${selected===p.id?'true':'false'}"><span class="vote-avatar" aria-hidden="true"><i></i></span><span class="vote-name">${escapeHtml(p.name)}</span><span class="vote-state">${p.alive?'CREW FILE':'ELIMINATED'}</span></button>`).join('');
+  const selectedName=s.players.find(p=>p.id===selected)?.name||'No vote selected';
+  m.innerHTML=`<section class="meetingbox art-meeting" role="dialog" aria-modal="true" aria-label="Emergency meeting and vote">
+    <header class="meeting-heading"><div><p class="eyebrow">OCEAN DRIVE ESTATE · EMERGENCY PROTOCOL</p><h3>${escapeHtml(s.meeting.reason)}</h3></div><span class="meeting-signal" aria-hidden="true">● LIVE</span></header>
+    <p id="meeting-timer" class="meeting-timer">DISCUSS & VOTE · ${Math.max(0,Math.ceil((s.meeting.endsAt-Date.now())/1000))}s</p>
+    <p class="meeting-instruction">Select a player, then confirm your vote. You can change it before the meeting ends.</p>
+    <div class="votelist">${cards}</div>
+    <div class="vote-selection" aria-live="polite"><span>YOUR SELECTION</span><strong id="vote-selection-name">${escapeHtml(selectedName)}</strong></div>
+    <div class="vote-actions"><button type="button" id="vote-cancel" class="vote-cancel">CLEAR</button><button type="button" id="vote-skip" class="vote-skip">SKIP VOTE</button><button type="button" id="vote-confirm" class="vote-confirm" ${selected?'':'disabled'}>CONFIRM VOTE</button></div>
+    <div id="chatlines" class="chatlines">${chatLines.slice(-6).map(escapeHtml).join('<br>')}</div>
+    <form id="chatform"><input id="chatinput" maxlength="180" placeholder="Message the crew" aria-label="Message the crew"><button>SEND</button></form>
+  </section>`;
+  let pending=selected;
+  const refresh=()=>{m.querySelectorAll<HTMLButtonElement>('[data-candidate]').forEach(button=>{const active=button.dataset.candidate===pending;button.classList.toggle('is-selected',active);button.setAttribute('aria-pressed',String(active));});const name=m.querySelector<HTMLElement>('#vote-selection-name');if(name)name.textContent=s.players.find(p=>p.id===pending)?.name||'No vote selected';const confirm=m.querySelector<HTMLButtonElement>('#vote-confirm');if(confirm)confirm.disabled=!pending;};
+  m.querySelectorAll<HTMLButtonElement>('[data-candidate]').forEach(button=>button.addEventListener('click',()=>{pending=button.dataset.candidate||'';refresh();tone(450);}));
+  m.querySelector('#vote-cancel')?.addEventListener('click',()=>{pending='';refresh();});
+  m.querySelector('#vote-skip')?.addEventListener('click',()=>{socket.emit('vote','skip');pending='skip';const name=m.querySelector<HTMLElement>('#vote-selection-name');if(name)name.textContent='Skip vote';m.querySelectorAll('[data-candidate]').forEach(b=>{b.classList.remove('is-selected');b.setAttribute('aria-pressed','false');});const confirm=m.querySelector<HTMLButtonElement>('#vote-confirm');if(confirm)confirm.disabled=true;tone(380);});
+  m.querySelector('#vote-confirm')?.addEventListener('click',()=>{if(!pending||pending==='skip')return;socket.emit('vote',pending);tone(620);});
   m.querySelector('#chatform')?.addEventListener('submit',e=>{e.preventDefault();const input=m.querySelector<HTMLInputElement>('#chatinput');if(input?.value.trim()){socket.emit('chat',input.value.trim());input.value='';}});
 }
 function updateHud(s: Snapshot | null) {
@@ -980,8 +996,8 @@ class Estate extends Phaser.Scene {
       }
       if(blockedAt<radius){let low=clear,high=blockedAt;for(let refine=0;refine<5;refine++){const mid=(low+high)*.5;if(this.solid(originX+dx*mid,originY+dy*mid))high=mid;else low=mid;}clear=low;}
       const projected=cameraMatrix.transformPoint(
-        originX+dx*clear-camera.scrollX,
-        originY+dy*clear-camera.scrollY,
+        originX+dx*clear,
+        originY+dy*clear,
         this.visionPoint,
       );
       const rayX=projected.x,rayY=projected.y;
