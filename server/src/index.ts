@@ -429,39 +429,39 @@ function botsTick(r: Room, now: number) {
           task.done=true;bot.tasks++;botRoutes.delete(bot.id);botTaskAssignments.delete(bot.id);notice(r,`${bot.name} completed ${task.label}.`);finish(r);
         }
       }else{
-        // Moles blend into the crew before hunting. Long-range pursuit of the
-        // human player is both tactically implausible and an immediate role tell.
-        // They only acquire a target once the round has developed and the target
-        // is genuinely nearby with clear line of sight.
-        const huntUnlocked=now-r.roundStartedAt>=18_000;
+        // Moles initially blend with the crew rather than immediately tailing
+        // the human player. Once the opening grace has passed, they hunt nearby
+        // visible crew, strongly preferring NPCs so solo play does not look like
+        // a bot has hard-locked onto the one human-controlled character.
+        const huntUnlocked=now-r.roundStartedAt>=8_000;
         const crew=alive.filter(p=>p.role==='CREW').map(candidate=>{
           const distance=Math.hypot(candidate.x-bot.x,candidate.y-bot.y);
           const nearbyCrew=alive.filter(other=>other.id!==candidate.id&&other.role==='CREW'&&Math.hypot(other.x-candidate.x,other.y-candidate.y)<320).length;
           const visible=hasLineOfSight(bot,candidate);
           const previous=botHuntTargets.get(bot.id);
-          const repeatPenalty=previous?.targetId===candidate.id?-90:0;
+          const repeatPenalty=previous?.targetId===candidate.id?-120:0;
           const otherMoleFocus=[...botHuntTargets.entries()].some(([otherId,target])=>otherId!==bot.id&&target.targetId===candidate.id)?180:0;
-          const humanTargetPenalty=candidate.bot?0:260;
-          const score=distance+nearbyCrew*210+(visible?0:900)+repeatPenalty+otherMoleFocus+humanTargetPenalty;
+          const humanTargetPenalty=candidate.bot?0:900;
+          const score=distance+nearbyCrew*210+(visible?0:700)+repeatPenalty+otherMoleFocus+humanTargetPenalty;
           return {candidate,distance,visible,score};
-        }).filter(entry=>entry.distance<760&&entry.visible).sort((x,y)=>x.score-y.score);
+        }).filter(entry=>entry.distance<2_200&&(entry.visible||entry.distance<520)).sort((x,y)=>x.score-y.score);
         const previous=botHuntTargets.get(bot.id);
         const current=crew.find(entry=>entry.candidate.id===previous?.targetId);
-        const retain=huntUnlocked&&!!current&&!!previous&&now-previous.selectedAt<3_800&&current.distance<820&&current.visible;
+        const retain=huntUnlocked&&!!current&&!!previous&&now-previous.selectedAt<5_500&&current.distance<2_400&&(current.visible||current.distance<520);
         let chosen=retain?current:undefined;
         if(huntUnlocked&&!chosen&&crew.length){
           const pool=crew.slice(0,Math.min(3,crew.length));
           const alternatives=pool.filter(entry=>entry.candidate.id!==previous?.targetId);
           const choices=alternatives.length?alternatives:pool;
-          const weights=choices.map(entry=>entry.distance<360?1.5:1);
+          const weights=choices.map(entry=>entry.candidate.bot?2.8:1);
           const total=weights.reduce((sum,value)=>sum+value,0);
           let roll=random()*total,index=0;
           for(;index<weights.length-1&&roll>=weights[index];index++)roll-=weights[index];
           chosen=choices[index];
           if(chosen)botHuntTargets.set(bot.id,{targetId:chosen.candidate.id,selectedAt:now});
         }
-        if(chosen&&chosen.distance<820&&chosen.visible){
-          moveBotToward(bot,chosen.candidate,310,dtSeconds,'hunt:'+chosen.candidate.id,now);
+        if(chosen&&chosen.distance<2_400&&(chosen.visible||chosen.distance<520)){
+          moveBotToward(bot,chosen.candidate,350,dtSeconds,'hunt:'+chosen.candidate.id,now);
         }else{
           botHuntTargets.delete(bot.id);
           const patrol=TASKS[(Math.floor(now/12_000)+bot.name.length*3)%TASKS.length];
