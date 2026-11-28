@@ -10,7 +10,7 @@ assert.match(client,/originX\+dx\*clear-camera\.scrollX/,'vision projection must
 assert.match(client,/originY\+dy\*clear-camera\.scrollY/,'vision projection must subtract camera scroll from world-space Y');
 assert.match(client,/rgba\(5,7,13,\.56\)/,'vision veil must be softened to the intended .56 opacity');
 assert.match(client,/!mePlayer\.alive\?520:latest\.selfRole==='MOLE'\?1250:/,'ghost and Mole vision radii must use the intended values');
-assert.match(client,/:430:980/,'lights sabotage and Crew vision radii must use the intended values');
+assert.match(client,/\?430:980/,'lights sabotage and Crew vision radii must use the intended values');
 assert.match(client,/groundShadows/,'character ground shadows must be maintained alongside actors');
 assert.match(client,/this\.add\.ellipse\(actor\.x,actor\.y\+5/,'ground shadows must be rendered as soft floor ellipses');
 assert.match(client,/artUrl\('walk_down_1'\)/,'meeting avatars must use the actual in-game character sprite');
